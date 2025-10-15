@@ -351,6 +351,15 @@ Delete Existing:   {1}
                     job.report("Unable to determine the general editors for this letter (tei -> teiheader -> fileDesc -> titleStmt -> principal).")
 
                 # --------------------------------- #
+                # editor approval                   #
+                # --------------------------------- #
+                letter.editor_approved = False
+                if tei.teiHeader.revisionDesc:
+                    revision_desc = tei.teiHeader.revisionDesc
+                    if 'status' in revision_desc.attrs and revision_desc.attrs['status'].strip() == 'approved':
+                        letter.editor_approved = True
+
+                # --------------------------------- #
                 # letter body                       #
                 # --------------------------------- #
                 letter_body = tei.find('text').body

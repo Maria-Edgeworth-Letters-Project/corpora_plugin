@@ -358,6 +358,25 @@ REGISTRY = [
                 "inherited": False
             },
             {
+                "name": "editor_approved",
+                "label": "Editor Approved?",
+                "indexed": False,
+                "unique": False,
+                "multiple": False,
+                "in_lists": True,
+                "type": "boolean",
+                "choices": [],
+                "cross_reference_type": "",
+                "has_intensity": False,
+                "language": None,
+                "autocomplete": False,
+                "synonym_file": None,
+                "indexed_with": [],
+                "unique_with": [],
+                "stats": {},
+                "inherited": False
+            },
+            {
                 "name": "featured",
                 "label": "Featured?",
                 "indexed": False,
