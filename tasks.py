@@ -370,6 +370,11 @@ Delete Existing:   {1}
                     if 'facs' in image.attrs:
                         letter.images.append(image['facs'])
 
+                # figures (check if figures exist for this letter)
+                figures = letter_body.find_all('figure')
+                if figures:
+                    letter.has_figures = True
+
                 # parse letter body
                 entities = []
                 info = []
