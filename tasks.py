@@ -246,20 +246,18 @@ Delete Existing:   {1}
                 if sender_tag:
                     sender_uri = sender_tag.attrs.get('ref')
                     if sender_uri:
-                        sender, log = register_entity(corpus, 'PERSON', sender_uri)
-                        if sender:
+                        sender, entity_type = register_entity(corpus, sender_uri)
+                        if sender and entity_type == 'PERSON':
                             author_and_recipient.append(sender.id)
-                            if log == "found":
-                                letter.author = corpus.get_content_dbref('Entity', sender.id)
+                            letter.author = corpus.get_content_dbref('Entity', sender.id)
 
                 if recipient_tag:
                     recip_uri = recipient_tag.attrs.get('ref')
                     if recip_uri:
-                        recip, log = register_entity(corpus, 'PERSON', recip_uri)
-                        if recip:
+                        recip, entity_type = register_entity(corpus, recip_uri)
+                        if recip and entity_type == 'PERSON':
                             author_and_recipient.append(recip.id)
-                            if log == "found":
-                                letter.recipient = corpus.get_content_dbref('Entity', recip.id)
+                            letter.recipient = corpus.get_content_dbref('Entity', recip.id)
 
                 if not letter.author:
                     job.report("Unable to determine author (tei -> teiHeader -> profileDesc -> correspAction[type=sent] persName).")
@@ -432,36 +430,29 @@ Delete Existing:   {1}
         job.complete(status='error')
 
 
-def register_entity(corpus, entity_type, uri):
+def register_entity(corpus, uri):
+    entity_type = None
+    uri_parts = uri.split('#')
 
-    # REFERENCE TO CATALOGED PERSON OR PLACE
-    if (entity_type == "PERSON" and 'Personography.xml' in uri) or \
-            (entity_type == "PLACE" and 'Placeography.xml' in uri) or \
-            (entity_type == "WORK" and 'Workography.xml' in uri):
-
-        relevant_catalog = "Personography.xml"
-        if 'Placeography.xml' in uri:
-            relevant_catalog = "Placeography.xml"
-        elif 'Workography.xml' in uri:
-            relevant_catalog = "Workography"
-
-        uri_parts = uri.split('#')
-        if len(uri_parts) == 2:
-            xml_id = uri_parts[1]
-            entity = corpus.get_content('Entity', {'entity_type': entity_type, 'xml_id': xml_id}, single_result=True)
-            if entity:
-                return entity, "found"
-            else:
-                return None, "Error referencing {0} with URI {1}: XML ID {2} not found in {3}".format(
-                    entity_type,
-                    uri,
-                    xml_id,
-                    relevant_catalog
-                )
+    if len(uri_parts) == 2:
+        entity_catalog = uri_parts[0]
+        if 'Personography.xml' in entity_catalog:
+            entity_type = "PERSON"
+        elif 'Placeography.xml' in entity_catalog:
+            entity_type = "PLACE"
+        elif 'Workography.xml' in entity_catalog:
+            entity_type = "WORK"
         else:
-            return None, "Error referencing {0} with URI {1}: {2} URI malformed".format(entity_type, uri, relevant_catalog)
+            return None, f"Error determining entity type for URI {uri}: Source for URI not recognized"
 
-    return None, "Error referencing {0} with URI {1}: Source for URI not recognized".format(entity_type, uri)
+        xml_id = uri_parts[1]
+        entity = corpus.get_content('Entity', {'entity_type': entity_type, 'xml_id': xml_id}, single_result=True)
+        if entity:
+            return entity, entity_type
+        else:
+            return None, f"Error referencing {entity_type} with URI {uri}: XML ID {xml_id} not found."
+    else:
+        return None, f"Error referencing {entity_type} with URI {uri}: URI malformed."
 
 
 def log_tag(tag):
@@ -540,28 +531,36 @@ def parse_letter_tei(corpus, tag, entities=[], info=[]):
 
                 html += f'''<span class="regularized" data-regularized="{regularized}">{original}</span>'''
 
-            elif tag.name in ['persName', 'placeName', 'title'] and 'ref' in tag.attrs:
-                entity_type = 'PERSON'
-                if tag.name == 'placeName':
-                    entity_type = 'PLACE'
-                elif tag.name == 'title':
-                    entity_type = 'WORK'
+            elif tag.name in ['persName', 'placeName', 'title', 'rs'] and 'ref' in tag.attrs:
+                uris = tag['ref'].strip().split()
+                entity_type = ''
+                tag_entities = []
 
-                entity, log = register_entity(corpus, entity_type, tag['ref'])
-                if entity:
-                    html += '''<span class="entity" data-entity_type="{entity_type}" data-entity_uri="{uri}" data-entity_id="{id}">'''.format(
+                for uri in uris:
+                    # register entity returns an Entity
+                    entity, log = register_entity(corpus, uri)
+                    if entity:
+                        tag_entities.append(entity)
+                        entity_type = entity.entity_type
+                    else:
+                        info.append(log)
+
+                if uris and len(uris) == len(tag_entities):
+                    has_multiple_uris = "TRUE" if len(uris) > 1 else "FALSE"
+                    html += '''<span class="entity"
+    data-entity_type="{entity_type}" data-multiple="{has_multiple_uris}" 
+    data-entity_uri="{uri}" data-entity_id="{id}">'''.format(
                         entity_type=entity_type,
-                        uri=tag['ref'],
-                        id=entity.xml_id
+                        has_multiple_uris=has_multiple_uris,
+                        uri=" ".join(uris),
+                        id=" ".join([e.xml_id for e in tag_entities])
                     )
 
                 html += "".join([parse_letter_tei(corpus, child, entities, info) for child in tag])
 
-                if entity:
+                if uris and len(uris) == len(tag_entities):
                     html += "</span>"
-                    entities.append(entity.id)
-                else:
-                    info.append(log)
+                    entities += [e.id for e in tag_entities]
 
             elif tag.name in simple_conversions:
                 html_tag = simple_conversions[tag.name]
